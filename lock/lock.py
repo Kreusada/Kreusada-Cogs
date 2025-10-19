@@ -1,5 +1,6 @@
 import datetime
 import typing
+from typing import Any, NoReturn
 
 import discord
 from redbot.core import Config, commands
@@ -21,9 +22,9 @@ class Lock(commands.Cog):
 
         self.config.register_guild(moderator=None, everyone=True, ignore=[])
 
-    async def red_delete_data_for_user(self, *, requester, user_id):
-        # nothing to delete
-        return
+    async def red_delete_data_for_user(self, **kwargs: Any) -> NoReturn:
+        """Nothing to delete."""
+        raise NotImplementedError
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
         context = super().format_help_for_context(ctx)
@@ -86,7 +87,9 @@ class Lock(commands.Cog):
             c_text = humanize_list(c_text)
 
         embed = discord.Embed(colour=await ctx.embed_colour(), timestamp=datetime.datetime.now())
-        embed.set_author(name=ctx.guild.name, icon_url=ctx.guild.icon.url if ctx.guild.icon else None)
+        embed.set_author(
+            name=ctx.guild.name, icon_url=ctx.guild.icon.url if ctx.guild.icon else None
+        )
         embed.title = "**__Lock settings:__**"
         embed.set_footer(text="*required to function properly")
 

@@ -1,11 +1,11 @@
 from datetime import datetime
+from typing import Any, NoReturn, Optional, Union
 
 import dateparser
 import discord
 from redbot.core import commands
 from redbot.core.bot import Red
 from redbot.core.commands import BadArgument, Cog, Context, Converter, FlagConverter
-from typing import Optional
 
 timestamp_formats = {
     "t": "Short Time",
@@ -14,7 +14,7 @@ timestamp_formats = {
     "D": "Long Date",
     "f": "Short Date and Time",
     "F": "Long Date and Time",
-    "R": "Relative Time"
+    "R": "Relative Time",
 }
 
 
@@ -24,27 +24,38 @@ def date_parse_logic(arg: str) -> datetime:
         raise BadArgument("Unrecognized date/time.")
     return parsed
 
+
 class DateConverter(Converter):
     """Date converter which uses dateparser.parse()."""
 
-    async def convert(self, ctx: Context, arg: str) -> datetime:
-        return date_parse_logic(arg)
-    
+    async def convert(self, ctx: Context, argument: Any) -> datetime:  # type: ignore[override]
+        return date_parse_logic(argument)
+
+
 class TimeStampFormatConverter(Converter):
-    async def convert(self, ctx: Context, argument: str):
+    async def convert(self, ctx: Context, argument: Any) -> str:  # type: ignore[override]
         if argument not in timestamp_formats:
-            raise commands.BadFlagArgument(
+            raise commands.BadArgument(
                 f"Invalid timestamp format. Available formats: {', '.join(timestamp_formats)}"
             )
         return argument
 
 
 class TimeStampArgumentConverter(FlagConverter):
-    format: Optional[str] = commands.flag(name="format", default=None, converter=TimeStampFormatConverter, aliases=["f"])
-    content: Optional[str] = commands.flag(name="content", default=lambda c: date_parse_logic("now"), converter=DateConverter, aliases=["c"], positional=True)
-    raw: Optional[str] = commands.flag(name="raw", default=False, converter=bool, aliases=["r"])
+    format: Optional[str] = commands.flag(
+        name="format", default=None, converter=TimeStampFormatConverter, aliases=["f"]
+    )
+    content: Union[datetime, str] = commands.flag(
+        name="content",
+        default=lambda c: date_parse_logic("now"),  # type: ignore[misc]
+        converter=DateConverter,
+        aliases=["c"],
+        positional=True,
+    )
+    raw: bool = commands.flag(name="raw", default=False, converter=bool, aliases=["r"])
 
-    async def convert(self, ctx: commands.Context, argument: str):
+    @classmethod
+    async def convert(cls, ctx: commands.Context, argument: str):  # type: ignore[override]
         try:
             return await super().convert(ctx, argument)
         except commands.BadFlagArgument as e:
@@ -59,14 +70,15 @@ class TimeStampArgumentConverter(FlagConverter):
             raise commands.UserFeedbackCheckFailure(
                 f"Too many values provided for the {e.flag.attribute!r} option."
             )
-        
-    def to_dict(self):
+
+    def to_dict(self) -> dict[str, Union[Optional[str], Union[datetime, str], bool]]:
         """debugging"""
         return {
             "format": self.format,
             "content": self.content,
             "raw": self.raw,
         }
+
 
 class TimeStamps(Cog):
     """Retrieve timestamps for certain dates."""
@@ -81,8 +93,9 @@ class TimeStamps(Cog):
         context = super().format_help_for_context(ctx)
         return f"{context}\n\nAuthor: {self.__author__}\nVersion: {self.__version__}"
 
-    async def red_delete_data_for_user(self, **kwargs):
-        return
+    async def red_delete_data_for_user(self, **kwargs: Any) -> NoReturn:
+        """Nothing to delete."""
+        raise NotImplementedError
 
     @commands.command(usage="<date_or_time>", aliases=["timestamps"])
     async def timestamp(self, ctx: Context, *, tac: TimeStampArgumentConverter):
@@ -100,8 +113,11 @@ class TimeStamps(Cog):
         - `[p]timestamp 01/10/2021 format:f`
         - `[p]timestamp now raw:true format:R`
         """
+        content = tac.content
+        if isinstance(content, str):
+            content = date_parse_logic(content)
         try:
-            ts = int(tac.content.timestamp())
+            ts = int(content.timestamp())
         except OSError:
             return await ctx.send(
                 "An operating system error occured whilst attempting to get "
@@ -112,9 +128,9 @@ class TimeStamps(Cog):
         else:
             message = "### "
             if tac.format:
-                message += f"**{timestamp_formats[tac.format]}** (`{tac.content}`)"
+                message += f"**{timestamp_formats[tac.format]}** (`{content}`)"
             else:
-                message += f"**Timestamps** (`{tac.content}`)"
+                message += f"**Timestamps** (`{content}`)"
             message += "\n\n"
         # I'm aware that discord.utils.format_dt exists, but I prefer this layout
         # for readability purposes (and its more efficient for this specific use case)

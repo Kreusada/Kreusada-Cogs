@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, NoReturn
+
 import aiohttp
 import discord
 from redbot.core import Config, commands
@@ -37,7 +39,7 @@ class CocktailFavouriteButton(discord.ui.Button):
         else:
             self.style = discord.ButtonStyle.red
             self.label = "Unfavourite"
-            message = f"Cocktail added to favourites."
+            message = "Cocktail added to favourites."
             async with self.cog.config.user(interaction.user).favourites() as favourites:
                 favourites.append(self.cocktail)
             embed = self.view.message.embeds[0]
@@ -57,11 +59,14 @@ class CocktailView(discord.ui.View):
         self.message: discord.Message
         self.add_item(CocktailFavouriteButton(cog=cog, cocktail=cocktail, favourite=favourite))
 
-    async def interaction_check(self, interaction: discord.Interaction):
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.message.author.id:
             await interaction.response.send_message(
-                "Invoke the command yourself to add it to your favourites.", ephemeral=True
+                "Invoke the command yourself to add it to your favourites.",
+                ephemeral=True,
             )
+            return False
+        return True
 
 
 class Cocktail(commands.Cog):
@@ -79,8 +84,9 @@ class Cocktail(commands.Cog):
         context = super().format_help_for_context(ctx)
         return f"{context}\n\nAuthor: {self.__author__}\nVersion: {self.__version__}"
 
-    async def red_delete_data_for_user(self, **kwargs):
-        return
+    async def red_delete_data_for_user(self, **kwargs: Any) -> NoReturn:
+        """Delete user data for GDPR compliance."""
+        raise NotImplementedError
 
     @commands.group(invoke_without_command=True)
     async def cocktail(self, ctx: commands.Context, *, name: str):

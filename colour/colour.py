@@ -1,5 +1,6 @@
 import io
 import re
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import aiohttp
 import discord
@@ -7,11 +8,14 @@ from PIL import Image, ImageDraw, ImageFont
 from redbot.core import commands
 from redbot.core.utils.chat_formatting import bold, inline
 
+if TYPE_CHECKING:
+    pass
+
 HEX_CODE_RE = re.compile(r"#?[0-9a-fA-F]{6}\b")
 
 
-class HexCodeConverter(commands.Converter):
-    async def convert(self, ctx: commands.Context, argument: str) -> discord.Colour:
+class HexCodeConverter(commands.Converter[discord.Colour]):
+    async def convert(self, ctx: commands.Context, argument: str) -> discord.Colour:  # type: ignore[override]
         argument = argument.lower()
         if argument == "random":
             return discord.Colour.random()
@@ -34,8 +38,9 @@ class Colour(commands.Cog):
         context = super().format_help_for_context(ctx)
         return f"{context}\n\nAuthor: {self.__author__}\nVersion: {self.__version__}"
 
-    async def red_delete_data_for_user(self, **kwargs):
-        return
+    async def red_delete_data_for_user(self, **kwargs: Any) -> NoReturn:
+        """This cog does not store user data."""
+        raise NotImplementedError
 
     @staticmethod
     def generate_image(
@@ -44,9 +49,9 @@ class Colour(commands.Cog):
         img = Image.new("RGB", (1500, 500), colour.to_rgb())
         drawer = ImageDraw.Draw(img)
         font = ImageFont.load_default(size=100)
-        drawer.text((10, 0), name, fill=constrast, font=font)
-        l, t, r, b = drawer.textbbox((10, 0), name, font=font)
-        cimg = img.crop([l - 10, t - 10, r + 10, b + 10])
+        drawer.text((10, 0), name, fill=constrast.to_rgb(), font=font)
+        left, top, right, bottom = drawer.textbbox((10, 0), name, font=font)
+        cimg = img.crop((left - 10, top - 10, right + 10, bottom + 10))
 
         buffer = io.BytesIO()
         cimg.save(buffer, "png")
@@ -54,15 +59,18 @@ class Colour(commands.Cog):
         return buffer
 
     @commands.command(aliases=["color"])
-    async def colour(self, ctx: commands.Context, colour: HexCodeConverter):
+    async def colour(
+        self,
+        ctx: commands.Context,
+        colour: discord.Colour = commands.parameter(converter=HexCodeConverter),
+    ):
         """View information about a colour.
 
         Provide a HEX code or "random".
         """
         async with aiohttp.ClientSession() as session:
             async with session.get(
-                f"https://www.thecolorapi.com/id?hex={str(colour)[1:]}",
-                ssl=False
+                f"https://www.thecolorapi.com/id?hex={str(colour)[1:]}", ssl=False
             ) as request:
                 data = await request.json()
         if data["name"]["exact_match_name"]:
@@ -92,9 +100,11 @@ class Colour(commands.Cog):
 
         writing_over = "\n\nWhen writing over {name}, it is visually clearer to use {choice} text, as shown in the image below.".format(
             name=data["name"]["value"].lower(),
-            choice="(white/~~black~~)"
-            if str(data["contrast"]["value"]) == "#ffffff"
-            else "(~~white~~/black)",
+            choice=(
+                "(white/~~black~~)"
+                if str(data["contrast"]["value"]) == "#ffffff"
+                else "(~~white~~/black)"
+            ),
         )
 
         embed.add_field(name="Writing over", value=writing_over, inline=False)
@@ -104,7 +114,7 @@ class Colour(commands.Cog):
         image = self.generate_image(
             colour=colour,
             name=data["name"]["value"].upper(),
-            constrast=int(data["contrast"]["value"][1:], base=16),
+            constrast=discord.Colour(int(data["contrast"]["value"][1:], base=16)),
         )
 
         await ctx.send(embed=embed, file=discord.File(image, filename="image.png"))

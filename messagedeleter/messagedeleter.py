@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Any, Literal, NoReturn
 
 import discord
 from redbot.core import Config, commands
@@ -28,24 +28,16 @@ class MessageDeleter(commands.Cog):
         context = super().format_help_for_context(ctx)
         return f"{context}\n\nAuthor: {self.__author__}\nVersion: {self.__version__}"
 
-    async def red_delete_data_for_user(self, **kwargs):
+    async def red_delete_data_for_user(self, **kwargs: Any) -> NoReturn:
         """Nothing to delete."""
-        return
+        raise NotImplementedError
 
     async def enable_for(
-        self, *, type: Literal["bots", "humans"], channel: discord.TextChannel, delay: int
-    ):
-        cid = str(channel.id)
-        async with self.config.guild(channel.guild).channels() as channels:
-            if cid not in channels:
-                channels[cid] = {"bots": False, "humans": False}
-            channels[cid][type] = delay
-        if not channel.permissions_for(channel.guild.me).manage_messages:
-            return False
-        return True
-
-    async def enable_for(
-        self, *, type: Literal["bots", "humans"], channel: discord.TextChannel, delay: int
+        self,
+        *,
+        type: Literal["bots", "humans"],
+        channel: discord.TextChannel,
+        delay: int,
     ):
         cid = str(channel.id)
         channels = await self.config.guild(channel.guild).channels()
@@ -75,21 +67,26 @@ class MessageDeleter(commands.Cog):
             message += ENABLE_CONFIRMATION_WITH_PERMS
         return message
 
-    @commands.group()
     @commands.guild_only()
     @commands.mod_or_permissions(manage_messages=True)
+    @commands.group()
     async def msgdeleter(self, ctx: commands.Context):
         """Commands to configure MessageDeleter."""
 
     @msgdeleter.command(name="settings")
     async def msgdeleter_settings(self, ctx: commands.Context):
         """Shows the current settings for MessageDeleter in this guild."""
+        if ctx.guild is None:
+            return
         channels = await self.config.guild(ctx.guild).channels()
         message = "## Settings for MessageDeleter in this guild\n"
         has_settings = False
         for cid, settings in channels.items():
             has_settings = True
-            line = f"- {ctx.guild.get_channel(int(cid)).mention} -"
+            channel = ctx.guild.get_channel(int(cid))
+            if channel is None:
+                continue
+            line = f"- {channel.mention} -"
             bot_settings = settings["bots"]
             if bot_settings is not False:
                 if bot_settings == 0:
@@ -110,6 +107,8 @@ class MessageDeleter(commands.Cog):
     @msgdeleter.command(name="reset")
     async def msgdeleter_reset(self, ctx: commands.Context):
         """Reset MessageDeleter in this guild."""
+        if ctx.guild is None:
+            return
         await self.config.guild(ctx.guild).channels.clear()
         await ctx.send("MessageDeleter successfully reset.")
 
@@ -122,7 +121,7 @@ class MessageDeleter(commands.Cog):
         self,
         ctx: commands.Context,
         channel: discord.TextChannel,
-        delay: Optional[commands.Range[int, None, 10]] = 0,
+        delay: commands.Range[int, 0, 10] = 0,
     ):
         """Enable deletion of bot messages in a text channel."""
         can_delete_messages = await self.enable_for(type="bots", channel=channel, delay=delay)
@@ -149,7 +148,7 @@ class MessageDeleter(commands.Cog):
         self,
         ctx: commands.Context,
         channel: discord.TextChannel,
-        delay: Optional[commands.Range[int, None, 10]] = 0,
+        delay: commands.Range[int, 0, 10] = 0,
     ):
         """Enable deletion of human messages in a text channel."""
         can_delete_messages = await self.enable_for(type="humans", channel=channel, delay=delay)
